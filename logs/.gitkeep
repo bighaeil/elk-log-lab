@@ -1,0 +1,2 @@
+# 이 디렉토리에 log-server 가 app.log / access.log 를 씁니다.
+# Filebeat 컨테이너는 이 디렉토리를 /var/log/app 으로 읽습니다.

@@ -1,0 +1,13 @@
+{
+  "name": "log-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ELK 학습용 로그 발산 서버 (의존성 없음, Node 내장 http만 사용)",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node src/index.js"
+  }
+}

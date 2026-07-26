@@ -1,0 +1,119 @@
+# ELK 학습 랩
+#
+#   log-server  ──(파일 쓰기)──>  ./logs/app.log, ./logs/access.log
+#                                       │
+#   filebeat    ──(파일 tail)───────────┘
+#       │  beats 프로토콜 :5044
+#       ▼
+#   logstash    ──(파싱/가공)──> elasticsearch :9200 ──> kibana :5601
+#
+# 학습용 설정이라 보안(xpack.security)을 꺼둔 상태입니다. 운영에서는 절대 이렇게 쓰지 마세요.
+
+name: elk-log-lab
+
+services:
+  # ---------------------------------------------------------------- Elasticsearch
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:${STACK_VERSION}
+    container_name: elk-elasticsearch
+    environment:
+      - node.name=es01
+      # 단일 노드 모드. 클러스터 구성/투표 설정을 전부 건너뜁니다.
+      - discovery.type=single-node
+      # 학습용: 인증서/비밀번호 세팅 없이 http로 바로 접속하기 위해 보안 OFF
+      - xpack.security.enabled=false
+      - xpack.security.enrollment.enabled=false
+      # ES는 JVM 앱입니다. 힙을 안 잡아주면 호스트 메모리를 크게 물고 갑니다.
+      - ES_JAVA_OPTS=-Xms1g -Xmx1g
+      - TZ=${TZ}
+    ulimits:
+      memlock: { soft: -1, hard: -1 }
+      nofile: { soft: 65536, hard: 65536 }
+    volumes:
+      - es-data:/usr/share/elasticsearch/data
+    ports:
+      - "9200:9200"
+    healthcheck:
+      # status 가 yellow(단일 노드라 green 안 됨) 이상이 될 때까지 대기
+      test: ["CMD-SHELL", "curl -fsS 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s' >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 30s
+
+  # ---------------------------------------------------------------- Kibana
+  kibana:
+    image: docker.elastic.co/kibana/kibana:${STACK_VERSION}
+    container_name: elk-kibana
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+      - SERVER_PUBLICBASEURL=http://localhost:5601
+      # 없으면 Kibana가 매번 랜덤 키를 만들고 경고를 뿜습니다. 학습용 고정값.
+      - XPACK_SECURITY_ENCRYPTIONKEY=elk_log_lab_dev_only_security_key_32b
+      - XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY=elk_log_lab_dev_only_saved_obj_key32
+      - XPACK_REPORTING_ENCRYPTIONKEY=elk_log_lab_dev_only_reporting_key_32b
+      - TZ=${TZ}
+    ports:
+      - "5601:5601"
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+
+  # ---------------------------------------------------------------- Logstash
+  logstash:
+    image: docker.elastic.co/logstash/logstash:${STACK_VERSION}
+    container_name: elk-logstash
+    environment:
+      - LS_JAVA_OPTS=-Xms512m -Xmx512m
+      - TZ=${TZ}
+    volumes:
+      - ./logstash/config/logstash.yml:/usr/share/logstash/config/logstash.yml:ro
+      - ./logstash/pipeline:/usr/share/logstash/pipeline:ro
+    ports:
+      - "5044:5044"   # filebeat -> logstash (beats input)
+      - "9600:9600"   # logstash 모니터링 API
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+
+  # ---------------------------------------------------------------- Filebeat
+  filebeat:
+    image: docker.elastic.co/beats/filebeat:${STACK_VERSION}
+    container_name: elk-filebeat
+    # filebeat는 설정파일 소유자/권한을 엄격히 검사합니다.
+    # 로컬 bind mount 파일은 그 검사를 통과 못 하므로 --strict.perms=false 필수.
+    # (8.x 는 cobra 파서라 대시 2개입니다. -strict.perms 로 쓰면 즉시 종료됩니다.)
+    user: root
+    command: ["filebeat", "-e", "--strict.perms=false"]
+    environment:
+      - TZ=${TZ}
+    volumes:
+      - ./filebeat/filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
+      - ./logs:/var/log/app:ro
+      # 어디까지 읽었는지 기록하는 registry. 이게 없으면 재시작마다 로그를 처음부터 다시 읽습니다.
+      - filebeat-data:/usr/share/filebeat/data
+    depends_on:
+      - logstash
+      - log-server
+
+  # ---------------------------------------------------------------- 로그 발산 서버
+  log-server:
+    build: ./log-server
+    container_name: elk-log-server
+    environment:
+      - PORT=3000
+      - LOG_DIR=/app/logs
+      - SERVICE_NAME=order-api
+      - APP_ENV=local
+      # 자체 트래픽 생성기. false 로 두면 직접 curl 칠 때만 로그가 쌓입니다.
+      - TRAFFIC_ENABLED=true
+      - TRAFFIC_INTERVAL_MS=800
+      - TZ=${TZ}
+    volumes:
+      - ./logs:/app/logs
+    ports:
+      - "3000:3000"
+
+volumes:
+  es-data:
+  filebeat-data:

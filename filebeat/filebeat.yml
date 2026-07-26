@@ -1,0 +1,36 @@
+# Filebeat = "로그 수집 에이전트".
+# 하는 일은 딱 두 가지입니다: 파일을 tail 한다 → 한 줄씩 Logstash로 보낸다.
+# 파싱/가공은 전혀 안 합니다. 그건 Logstash 담당.
+
+filebeat.inputs:
+  # ---- 1) JSON 애플리케이션 로그 ----
+  - type: filestream
+    id: app-json          # filestream 은 id 가 필수이고 input 간에 유일해야 합니다
+    enabled: true
+    paths:
+      - /var/log/app/app.log
+    fields:
+      log_type: app       # Logstash 에서 어느 파이프라인을 탈지 구분하는 꼬리표
+    fields_under_root: true   # fields 아래 중첩하지 말고 최상위에 붙여라
+
+  # ---- 2) Apache combined 액세스 로그 ----
+  - type: filestream
+    id: access-plain
+    enabled: true
+    paths:
+      - /var/log/app/access.log
+    fields:
+      log_type: access
+    fields_under_root: true
+
+# 어떤 호스트/컨테이너에서 왔는지 자동으로 붙여주는 기본 메타데이터
+processors:
+  - add_host_metadata: ~
+
+# 출력은 Logstash 한 곳. (Elasticsearch 로 직접 쏘는 것도 가능하지만,
+# 그러면 grok/가공 단계를 못 배웁니다.)
+output.logstash:
+  hosts: ["logstash:5044"]
+
+logging.level: info
+logging.to_files: false

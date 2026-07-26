@@ -1,0 +1,10 @@
+http.host: "0.0.0.0"
+
+# 학습용 핵심 설정:
+# pipeline/*.conf 를 저장하면 5초 안에 Logstash 가 스스로 리로드합니다.
+# 컨테이너 재시작 없이 grok 패턴을 고쳐가며 실험할 수 있습니다.
+config.reload.automatic: true
+config.reload.interval: 5s
+
+# 보안 껐으므로 모니터링도 끕니다 (안 끄면 인증 오류 로그가 계속 뜹니다).
+xpack.monitoring.enabled: false
