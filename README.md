@@ -3,6 +3,9 @@
 로그를 뿜는 서버 → Filebeat → Logstash → Elasticsearch → Kibana.
 Docker Compose 하나로 다 뜹니다. **K8s는 필요 없습니다.**
 
+> 🚀 **그냥 돌려보고 싶으면 [RUN.md](RUN.md) 를 보세요.** 실행 순서만 정리돼 있습니다.
+> 이 README는 구성 설명과 실험 과제용입니다.
+
 ```
   log-server (Node)
       │  파일 2개를 씁니다 (일부러 포맷을 다르게)
